@@ -1,8 +1,8 @@
 import random
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase
+from PySide6.QtCore import Qt, QSize
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon
 from PySide6.QtWidgets import (
     QFileDialog,
     QGraphicsDropShadowEffect,
@@ -41,8 +41,8 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("VOID PLAYER")
-        self.setMinimumSize(760, 570)
-        self.resize(900, 650)
+        self.setMinimumSize(820, 600)
+        self.resize(1040, 720)
 
         self.audio = AudioPlayer(self)
         self.playlist: list[str] = []
@@ -78,7 +78,7 @@ class MainWindow(QMainWindow):
         title_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
         brand.setFont(title_font)
 
-        version = QLabel("0.4.0")
+        version = QLabel("0.5.0")
         version.setObjectName("muted")
         header.addWidget(brand)
         header.addStretch()
@@ -96,9 +96,9 @@ class MainWindow(QMainWindow):
         sidebar = QVBoxLayout()
         sidebar.setSpacing(9)
         playlist_header = QHBoxLayout()
-        playlist_title = QLabel("YOUR QUEUE")
+        playlist_title = QLabel("LISTA DE REPRODUÇÃO")
         playlist_title.setObjectName("sectionTitle")
-        self.track_count = QLabel("0 TRACKS")
+        self.track_count = QLabel("0 MÚSICAS")
         self.track_count.setObjectName("muted")
         playlist_header.addWidget(playlist_title)
         playlist_header.addStretch()
@@ -107,10 +107,13 @@ class MainWindow(QMainWindow):
 
         self.playlist_widget = QListWidget()
         self.playlist_widget.setObjectName("playlist")
-        self.playlist_widget.setMinimumWidth(215)
+        self.playlist_widget.setMinimumWidth(250)
+        self.playlist_widget.setIconSize(QSize(48, 48))
+        self.playlist_widget.setSpacing(5)
+        self.playlist_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         sidebar.addWidget(self.playlist_widget, 1)
 
-        self.add_button = QPushButton("＋  ADD MUSIC")
+        self.add_button = QPushButton("＋  ADICIONAR MÚSICAS")
         self.add_button.setObjectName("openButton")
         self.add_button.setMinimumHeight(40)
         sidebar.addWidget(self.add_button)
@@ -120,18 +123,19 @@ class MainWindow(QMainWindow):
         player_panel.setSpacing(11)
         player_panel.addStretch(1)
 
-        self.cover = QLabel("NO ARTWORK")
+        self.cover = QLabel("SEM CAPA")
         self.cover.setObjectName("cover")
         self.cover.setFixedSize(190, 190)
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.setScaledContents(False)
         player_panel.addWidget(self.cover, alignment=Qt.AlignmentFlag.AlignHCenter)
 
-        self.track_title = QLabel("NO MUSIC SELECTED")
+        self.track_title = QLabel("NENHUMA MÚSICA SELECIONADA")
         self.track_title.setObjectName("trackTitle")
+        self.track_title.setMaximumHeight(58)
         self.track_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.track_title.setWordWrap(True)
-        self.track_subtitle = QLabel("ADD MUSIC TO YOUR QUEUE")
+        self.track_subtitle = QLabel("ADICIONE MÚSICAS À SUA LISTA")
         self.track_subtitle.setObjectName("muted")
         self.track_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         player_panel.addWidget(self.track_title)
@@ -156,12 +160,12 @@ class MainWindow(QMainWindow):
         controls.setSpacing(9)
         controls.addStretch()
         self.previous_button = QPushButton("|◀")
-        self.previous_button.setToolTip("Previous track")
+        self.previous_button.setToolTip("Música anterior")
         self.play_button = QPushButton("▶")
         self.play_button.setObjectName("playButton")
-        self.play_button.setToolTip("Play / Pause")
+        self.play_button.setToolTip("Reproduzir / Pausar")
         self.next_button = QPushButton("▶|")
-        self.next_button.setToolTip("Next track")
+        self.next_button.setToolTip("Próxima música")
         for button in (self.previous_button, self.play_button, self.next_button):
             button.setMinimumSize(49, 44)
             controls.addWidget(button)
@@ -170,12 +174,12 @@ class MainWindow(QMainWindow):
 
         modes = QHBoxLayout()
         modes.setSpacing(8)
-        self.shuffle_button = QPushButton("SHUFFLE OFF")
+        self.shuffle_button = QPushButton("ALEATÓRIO: DESLIGADO")
         self.shuffle_button.setCheckable(True)
-        self.shuffle_button.setToolTip("Play tracks in random order")
-        self.repeat_button = QPushButton("LOOP OFF")
+        self.shuffle_button.setToolTip("Reproduzir em ordem aleatória")
+        self.repeat_button = QPushButton("REPETIR: DESLIGADO")
         self.repeat_button.setCheckable(True)
-        self.repeat_button.setToolTip("Repeat the current track")
+        self.repeat_button.setToolTip("Repetir a música atual")
         modes.addWidget(self.shuffle_button)
         modes.addWidget(self.repeat_button)
         player_panel.addLayout(modes)
@@ -208,7 +212,7 @@ class MainWindow(QMainWindow):
         self.next_button.clicked.connect(self._next_track)
         self.shuffle_button.clicked.connect(self._toggle_shuffle)
         self.repeat_button.clicked.connect(self._toggle_repeat)
-        self.playlist_widget.itemDoubleClicked.connect(self._play_selected_track)
+        self.playlist_widget.itemClicked.connect(self._play_selected_track)
         self.playlist_widget.currentRowChanged.connect(self._selection_changed)
         self.progress.sliderPressed.connect(self._begin_seek)
         self.progress.sliderReleased.connect(self._finish_seek)
@@ -278,7 +282,7 @@ class MainWindow(QMainWindow):
 
     def _choose_files(self):
         files, _ = QFileDialog.getOpenFileNames(
-            self, "Add audio files", str(Path.home()), AUDIO_FILTER
+            self, "Adicionar arquivos de áudio", str(Path.home()), AUDIO_FILTER
         )
         if not files:
             return
@@ -308,6 +312,10 @@ class MainWindow(QMainWindow):
         for index, path in enumerate(self.playlist):
             item = QListWidgetItem(Path(path).stem)
             item.setToolTip(path)
+            item.setSizeHint(QSize(230, 62))
+            artwork, _ = load_track_artwork(path)
+            if artwork is not None:
+                item.setIcon(QIcon(artwork.scaled(48, 48, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)))
             self.playlist_widget.addItem(item)
             if index == self.current_index:
                 item.setText("▶  " + Path(path).stem)
@@ -315,8 +323,8 @@ class MainWindow(QMainWindow):
             self.playlist_widget.setCurrentRow(self.current_index)
         self._updating_playlist = False
         self.track_count.setText(
-            f"{len(self.playlist)} TRACK" if len(self.playlist) == 1
-            else f"{len(self.playlist)} TRACKS"
+            f"{len(self.playlist)} MÚSICA" if len(self.playlist) == 1
+            else f"{len(self.playlist)} MÚSICAS"
         )
 
     def _selection_changed(self, row):
@@ -390,8 +398,8 @@ class MainWindow(QMainWindow):
         self._save_current_session()
 
     def _update_mode_buttons(self):
-        self.shuffle_button.setText("SHUFFLE ON" if self.shuffle_enabled else "SHUFFLE OFF")
-        self.repeat_button.setText("LOOP ON" if self.repeat_enabled else "LOOP OFF")
+        self.shuffle_button.setText("ALEATÓRIO: LIGADO" if self.shuffle_enabled else "ALEATÓRIO: DESLIGADO")
+        self.repeat_button.setText("REPETIR: LIGADO" if self.repeat_enabled else "REPETIR: DESLIGADO")
         self.shuffle_button.setChecked(self.shuffle_enabled)
         self.repeat_button.setChecked(self.repeat_enabled)
 
@@ -424,7 +432,8 @@ class MainWindow(QMainWindow):
     def _update_track_name(self, file_path):
         path = Path(file_path)
         self.track_title.setText(path.stem)
-        self.track_subtitle.setText("LOCAL AUDIO FILE")
+        self.track_title.setToolTip(path.stem)
+        self.track_subtitle.setText("ARQUIVO DE ÁUDIO LOCAL")
         pixmap, color = load_track_artwork(str(path))
         if pixmap is not None:
             self.cover.setPixmap(

@@ -34,7 +34,7 @@ class AudioPlayer(QObject):
     def open_file(self, file_path: str) -> None:
         path = Path(file_path).expanduser().resolve()
         if not path.is_file():
-            self.error_occurred.emit("The selected file could not be found.")
+            self.error_occurred.emit("Não foi possível encontrar o arquivo selecionado.")
             return
 
         self.media_player.setSource(QUrl.fromLocalFile(str(path)))

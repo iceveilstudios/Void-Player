@@ -2,17 +2,17 @@
 
 A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
-**Version:** 0.4.0  
+**Versão:** 0.5.0  
 **Platforms:** Linux and Windows  
 **Language:** Python  
 **Interface:** PySide6  
 **Audio:** Qt Multimedia
 
-## Current features
+## Recursos atuais
 
 - Open and queue multiple local audio files
 - Add more tracks without replacing the current queue
-- Sidebar queue with double-click playback
+- Lista lateral com capas e reprodução com um clique
 - Play, pause, previous and next track controls
 - Shuffle playback
 - Repeat the current track
@@ -24,12 +24,12 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 - Seek through the current track and control volume
 - Display filename and playback duration
 - Read embedded album artwork when available
-- Extract a dominant artwork color for the interface accent
+- Extrair a cor predominante da capa para os destaques da interface
 - Keep the interface background black while adapting the artwork glow, play button and progress bar to the current track
 
-The session and recent-track data are stored locally in the application's data directory. Music files are not copied or uploaded. The session stores file paths, so a track may no longer be available if it is moved or deleted.
+Os dados da sessão e do histórico recente são armazenados localmente in the application's data directory. Music files are not copied or uploaded. The session stores file paths, so a track may no longer be available if it is moved or deleted.
 
-When a file has no embedded artwork or its artwork cannot be read, VOID PLAYER uses a restrained red accent.
+Quando uma música não possui capa incorporada ou ela não pode ser lida, o VOID PLAYER utiliza o vermelho como cor de destaque.
 
 ## Requirements
 
