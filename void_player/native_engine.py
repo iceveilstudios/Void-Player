@@ -114,7 +114,7 @@ class NativeAudioEngine:
 
         try:
             return cls(library_path)
-        except (OSError, RuntimeError):
+        except (AttributeError, OSError, RuntimeError):
             return None
 
     @property
