@@ -480,6 +480,8 @@ class MainWindow(QMainWindow):
     def _apply_style(self):
         accent = self.accent_color.name()
         accent_hover = self.accent_color.lighter(118).name()
+        red, green, blue, _ = self.accent_color.getRgb()
+        ambient_glow = f"rgba({red}, {green}, {blue}, 58)"
         self.setStyleSheet(f"""
             QMainWindow, QWidget {{
                 background-color: #050505;
@@ -491,6 +493,10 @@ class MainWindow(QMainWindow):
                 color: #f4f4f4;
                 font-size: 19pt;
                 font-weight: 800;
+                padding: 7px 13px;
+                border-radius: 9px;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                    stop:0 {ambient_glow}, stop:1 rgba(5, 5, 5, 0));
             }}
             QLabel#sectionTitle {{
                 color: #eeeeee;
