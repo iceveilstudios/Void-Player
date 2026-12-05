@@ -9,13 +9,14 @@ HISTORY_FILENAME = "recent_tracks.json"
 
 
 def _history_file() -> Path:
-    data_dir = Path(
-        QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.AppDataLocation
-        )
+    data_location = QStandardPaths.writableLocation(
+        QStandardPaths.StandardLocation.AppDataLocation
     )
-    if not str(data_dir):
-        data_dir = Path.home() / ".void-player"
+    data_dir = (
+        Path(data_location)
+        if data_location
+        else Path.home() / ".void-player"
+    )
 
     data_dir.mkdir(parents=True, exist_ok=True)
     return data_dir / HISTORY_FILENAME
