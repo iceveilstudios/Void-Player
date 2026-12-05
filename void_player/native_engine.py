@@ -8,7 +8,8 @@ class NativeAudioEngine:
     """Small ctypes bridge for the native VOID Engine library."""
 
     def __init__(self, library_path: Path):
-        loader = ctypes.WinDLL if os.name == "nt" else ctypes.CDLL
+        # The exported C API uses the default cdecl calling convention.
+        loader = ctypes.CDLL
         self._library = loader(str(library_path))
 
         self._library.ve_create.restype = ctypes.c_void_p
