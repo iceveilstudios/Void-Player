@@ -1,6 +1,6 @@
 # VOID PLAYER
 
-A lightweight, offline-first desktop music player by Iceveil Studios.
+A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
 **Version:** 0.3.0  
 **Platforms:** Linux and Windows  
