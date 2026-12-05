@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <limits.h>
 
 #define STB_VORBIS_HEADER_ONLY
 #include "extras/stb_vorbis.c"
@@ -21,6 +23,14 @@ struct ve_context {
     ma_bool32 paused;
     float volume;
     char last_error[256];
+
+    char** queue;
+    size_t queue_count;
+    size_t queue_capacity;
+    int current_index;
+    ma_bool32 shuffle_enabled;
+    ma_bool32 repeat_enabled;
+    uint32_t random_state;
 };
 
 static void ve_set_error(ve_context* context, const char* message, ma_result result)
@@ -51,6 +61,11 @@ ve_context* ve_create(void)
     }
 
     context->volume = 1.0f;
+    context->current_index = -1;
+    context->random_state = (uint32_t)time(NULL) ^ (uint32_t)(uintptr_t)context;
+    if (context->random_state == 0) {
+        context->random_state = 0xA341316Cu;
+    }
 
     ma_result result = ma_engine_init(NULL, &context->engine);
     if (result != MA_SUCCESS) {
@@ -78,6 +93,7 @@ void ve_destroy(ve_context* context)
         context->engine_ready = MA_FALSE;
     }
 
+    ve_queue_clear(context);
     free(context);
 }
 
@@ -266,4 +282,160 @@ const char* ve_get_last_error(ve_context* context)
     }
 
     return context->last_error;
+}
+
+static uint32_t ve_random_next(ve_context* context)
+{
+    uint32_t value = context->random_state;
+    value ^= value << 13;
+    value ^= value >> 17;
+    value ^= value << 5;
+
+    context->random_state = value ? value : 0xA341316Cu;
+    return context->random_state;
+}
+
+void ve_queue_clear(ve_context* context)
+{
+    if (!context) {
+        return;
+    }
+
+    for (size_t i = 0; i < context->queue_count; ++i) {
+        free(context->queue[i]);
+    }
+
+    free(context->queue);
+    context->queue = NULL;
+    context->queue_count = 0;
+    context->queue_capacity = 0;
+    context->current_index = -1;
+}
+
+int ve_queue_add(ve_context* context, const char* utf8_path)
+{
+    if (!context || !utf8_path || !utf8_path[0] ||
+        context->queue_count >= (size_t)INT_MAX) {
+        return 0;
+    }
+
+    if (context->queue_count == context->queue_capacity) {
+        size_t new_capacity = context->queue_capacity ? context->queue_capacity * 2 : 8;
+        if (new_capacity > (size_t)INT_MAX) {
+            new_capacity = (size_t)INT_MAX;
+        }
+
+        char** new_queue = (char**)realloc(context->queue, new_capacity * sizeof(char*));
+        if (!new_queue) {
+            return 0;
+        }
+
+        context->queue = new_queue;
+        context->queue_capacity = new_capacity;
+    }
+
+    const size_t length = strlen(utf8_path);
+    char* copy = (char*)malloc(length + 1);
+    if (!copy) {
+        return 0;
+    }
+
+    memcpy(copy, utf8_path, length + 1);
+    context->queue[context->queue_count++] = copy;
+    return 1;
+}
+
+int ve_queue_set_current(ve_context* context, int index)
+{
+    if (!context || index < 0 || (size_t)index >= context->queue_count) {
+        return 0;
+    }
+
+    context->current_index = index;
+    return 1;
+}
+
+int ve_queue_get_current(ve_context* context)
+{
+    return context ? context->current_index : -1;
+}
+
+int ve_queue_next(ve_context* context, int track_ended)
+{
+    if (!context || context->queue_count == 0) {
+        return -1;
+    }
+
+    if (context->current_index < 0 ||
+        (size_t)context->current_index >= context->queue_count) {
+        context->current_index = 0;
+        return context->current_index;
+    }
+
+    if (track_ended && context->repeat_enabled) {
+        return context->current_index;
+    }
+
+    if (context->shuffle_enabled && context->queue_count > 1) {
+        const uint32_t available = (uint32_t)(context->queue_count - 1);
+        uint32_t next = ve_random_next(context) % available;
+        if (next >= (uint32_t)context->current_index) {
+            ++next;
+        }
+
+        context->current_index = (int)next;
+        return context->current_index;
+    }
+
+    if ((size_t)(context->current_index + 1) < context->queue_count) {
+        ++context->current_index;
+        return context->current_index;
+    }
+
+    if (context->repeat_enabled) {
+        context->current_index = 0;
+        return context->current_index;
+    }
+
+    return -1;
+}
+
+int ve_queue_previous(ve_context* context)
+{
+    if (!context || context->queue_count == 0) {
+        return -1;
+    }
+
+    if (context->current_index <= 0 ||
+        (size_t)context->current_index >= context->queue_count) {
+        context->current_index = (int)(context->queue_count - 1);
+    } else {
+        --context->current_index;
+    }
+
+    return context->current_index;
+}
+
+void ve_queue_set_shuffle(ve_context* context, int enabled)
+{
+    if (context) {
+        context->shuffle_enabled = enabled ? MA_TRUE : MA_FALSE;
+    }
+}
+
+int ve_queue_get_shuffle(ve_context* context)
+{
+    return context && context->shuffle_enabled ? 1 : 0;
+}
+
+void ve_queue_set_repeat(ve_context* context, int enabled)
+{
+    if (context) {
+        context->repeat_enabled = enabled ? MA_TRUE : MA_FALSE;
+    }
+}
+
+int ve_queue_get_repeat(ve_context* context)
+{
+    return context && context->repeat_enabled ? 1 : 0;
 }

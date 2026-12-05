@@ -33,7 +33,9 @@ When a track has no embedded artwork, VOID PLAYER uses its default red accent.
 
 The **VOID Engine** is the native playback layer written in C. It uses miniaudio for audio output, decoding, seeking and playback state.
 
-The Python layer remains responsible for the PySide6 interface, playlist flow, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through a small C API exposed by a DLL/shared library and loaded with ctypes.
+The Python layer remains responsible for the PySide6 interface, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through a small C API exposed by a DLL/shared library and loaded with ctypes. The native engine also owns the active queue and decides track selection, next/previous navigation, shuffle and repeat. Python mirrors the queue for the interface and JSON session storage.
+
+The native engine owns queue navigation and shuffle/repeat decisions. When the native library is not present, Python keeps a compatibility fallback for those operations.
 
 The native engine currently handles:
 

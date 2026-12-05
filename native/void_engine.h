@@ -1,6 +1,7 @@
 #ifndef VOID_ENGINE_H
 #define VOID_ENGINE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #if defined(_WIN32)
@@ -35,6 +36,18 @@ VOID_ENGINE_API void ve_set_volume(ve_context* context, float volume);
 VOID_ENGINE_API int ve_get_state(ve_context* context);
 VOID_ENGINE_API int ve_is_at_end(ve_context* context);
 VOID_ENGINE_API const char* ve_get_last_error(ve_context* context);
+
+/* Native playlist and playback-mode controls. */
+VOID_ENGINE_API void ve_queue_clear(ve_context* context);
+VOID_ENGINE_API int ve_queue_add(ve_context* context, const char* utf8_path);
+VOID_ENGINE_API int ve_queue_set_current(ve_context* context, int index);
+VOID_ENGINE_API int ve_queue_get_current(ve_context* context);
+VOID_ENGINE_API int ve_queue_next(ve_context* context, int track_ended);
+VOID_ENGINE_API int ve_queue_previous(ve_context* context);
+VOID_ENGINE_API void ve_queue_set_shuffle(ve_context* context, int enabled);
+VOID_ENGINE_API int ve_queue_get_shuffle(ve_context* context);
+VOID_ENGINE_API void ve_queue_set_repeat(ve_context* context, int enabled);
+VOID_ENGINE_API int ve_queue_get_repeat(ve_context* context);
 
 #ifdef __cplusplus
 }

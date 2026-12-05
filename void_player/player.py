@@ -1,3 +1,4 @@
+import random
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
@@ -29,6 +30,11 @@ class AudioPlayer(QObject):
         self._native_state = 0
         self._native_duration = -1
         self._volume = 70
+        self._queue = []
+        self._queue_index = -1
+        self._shuffle_enabled = False
+        self._repeat_enabled = False
+        self._native_queue_active = bool(self.native_engine)
 
         self.native_timer = QTimer(self)
         self.native_timer.setInterval(100)
@@ -119,6 +125,83 @@ class AudioPlayer(QObject):
         self.audio_output.setVolume(self._volume / 100)
         if self.native_engine:
             self.native_engine.set_volume(self._volume)
+
+    def set_queue(self, tracks: list[str], current_index: int = -1) -> None:
+        self._queue = [str(Path(path).expanduser().resolve()) for path in tracks]
+        self._queue_index = (
+            current_index if 0 <= current_index < len(self._queue) else -1
+        )
+
+        if self.native_engine:
+            self.native_engine.queue_clear()
+            self._native_queue_active = True
+
+            for path in self._queue:
+                if not self.native_engine.queue_add(path):
+                    self._native_queue_active = False
+                    break
+
+            if self._queue_index >= 0 and self._native_queue_active:
+                self._native_queue_active = self.native_engine.queue_set_current(
+                    self._queue_index
+                )
+
+            self.native_engine.queue_set_shuffle(self._shuffle_enabled)
+            self.native_engine.queue_set_repeat(self._repeat_enabled)
+
+    def set_queue_index(self, index: int) -> None:
+        if not 0 <= index < len(self._queue):
+            return
+
+        self._queue_index = index
+        if self.native_engine and self._native_queue_active:
+            if not self.native_engine.queue_set_current(index):
+                self._native_queue_active = False
+
+    def set_shuffle(self, enabled: bool) -> None:
+        self._shuffle_enabled = bool(enabled)
+        if self.native_engine and self._native_queue_active:
+            self.native_engine.queue_set_shuffle(self._shuffle_enabled)
+
+    def set_repeat(self, enabled: bool) -> None:
+        self._repeat_enabled = bool(enabled)
+        if self.native_engine and self._native_queue_active:
+            self.native_engine.queue_set_repeat(self._repeat_enabled)
+
+    def next_track(self, track_ended: bool = False) -> int:
+        if not self._queue:
+            return -1
+
+        if self.native_engine and self._native_queue_active:
+            index = self.native_engine.queue_next(track_ended)
+        elif track_ended and self._repeat_enabled and self._queue_index >= 0:
+            index = self._queue_index
+        elif self._shuffle_enabled and len(self._queue) > 1:
+            choices = [i for i in range(len(self._queue)) if i != self._queue_index]
+            index = random.choice(choices)
+        elif self._queue_index < len(self._queue) - 1:
+            index = self._queue_index + 1
+        elif self._repeat_enabled:
+            index = 0
+        else:
+            index = -1
+
+        if index >= 0:
+            self._queue_index = index
+        return index
+
+    def previous_track(self) -> int:
+        if not self._queue:
+            return -1
+
+        if self.native_engine and self._native_queue_active:
+            index = self.native_engine.queue_previous()
+        else:
+            index = (self._queue_index - 1) % len(self._queue)
+
+        if index >= 0:
+            self._queue_index = index
+        return index
 
     def shutdown(self) -> None:
         self.native_timer.stop()

@@ -1,4 +1,3 @@
-import random
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSize
@@ -225,6 +224,11 @@ class MainWindow(QMainWindow):
         self.audio.error_occurred.connect(self._show_player_error)
         self.audio.track_ended.connect(self._handle_track_ended)
 
+    def _sync_audio_queue(self):
+        self.audio.set_queue(self.playlist, self.current_index)
+        self.audio.set_shuffle(self.shuffle_enabled)
+        self.audio.set_repeat(self.repeat_enabled)
+
     def offer_recent_tracks(self):
         session = load_session()
         if session:
@@ -250,6 +254,7 @@ class MainWindow(QMainWindow):
                 self.current_index = session["current_index"]
                 self.shuffle_enabled = session["shuffle"]
                 self.repeat_enabled = session["repeat"]
+                self._sync_audio_queue()
                 self._refresh_playlist()
                 self._update_mode_buttons()
                 self._load_current_track()
@@ -257,6 +262,7 @@ class MainWindow(QMainWindow):
                 clear_session()
                 self.playlist = []
                 self.current_index = -1
+                self._sync_audio_queue()
                 self._refresh_playlist()
             return
 
@@ -277,6 +283,7 @@ class MainWindow(QMainWindow):
             if dialog.clickedButton() is recent_button:
                 self.playlist = recent_tracks
                 self.current_index = 0
+                self._sync_audio_queue()
                 self._refresh_playlist()
                 self._load_current_track()
 
@@ -298,6 +305,7 @@ class MainWindow(QMainWindow):
             return
 
         save_recent_tracks(added)
+        self._sync_audio_queue()
         if self.current_index < 0:
             self.current_index = 0
             self._refresh_playlist()
@@ -331,6 +339,7 @@ class MainWindow(QMainWindow):
         if self._updating_playlist or row < 0 or row >= len(self.playlist):
             return
         self.current_index = row
+        self.audio.set_queue_index(row)
         self._save_current_session()
 
     def _play_selected_track(self, item):
@@ -342,6 +351,7 @@ class MainWindow(QMainWindow):
 
     def _load_current_track(self):
         if 0 <= self.current_index < len(self.playlist):
+            self.audio.set_queue_index(self.current_index)
             self._refresh_playlist()
             self.audio.open_file(self.playlist[self.current_index])
             self._save_current_session()
@@ -358,42 +368,38 @@ class MainWindow(QMainWindow):
         if self.audio.position() > 3000:
             self.audio.set_position(0)
             return
-        self.current_index = (self.current_index - 1) % len(self.playlist)
-        self._load_current_track()
+        self.current_index = self.audio.previous_track()
+        if self.current_index >= 0:
+            self._load_current_track()
 
     def _next_track(self):
         if not self.playlist:
             return
         self._advance_track()
 
-    def _advance_track(self):
+    def _advance_track(self, track_ended=False):
         if not self.playlist:
             return
-        if self.shuffle_enabled and len(self.playlist) > 1:
-            choices = [i for i in range(len(self.playlist)) if i != self.current_index]
-            self.current_index = random.choice(choices)
-        elif self.current_index < len(self.playlist) - 1:
-            self.current_index += 1
-        elif self.repeat_enabled:
-            self.current_index = 0
-        else:
+
+        next_index = self.audio.next_track(track_ended=track_ended)
+        if next_index < 0:
             return
+
+        self.current_index = next_index
         self._load_current_track()
 
     def _handle_track_ended(self):
-        if self.repeat_enabled and self.current_index >= 0:
-            self.audio.set_position(0)
-            self.audio.play()
-        else:
-            self._advance_track()
+        self._advance_track(track_ended=True)
 
     def _toggle_shuffle(self, checked):
         self.shuffle_enabled = checked
+        self.audio.set_shuffle(checked)
         self._update_mode_buttons()
         self._save_current_session()
 
     def _toggle_repeat(self, checked):
         self.repeat_enabled = checked
+        self.audio.set_repeat(checked)
         self._update_mode_buttons()
         self._save_current_session()
 

@@ -44,6 +44,27 @@ class NativeAudioEngine:
         self._library.ve_get_last_error.argtypes = [ctypes.c_void_p]
         self._library.ve_get_last_error.restype = ctypes.c_char_p
 
+        self._library.ve_queue_clear.argtypes = [ctypes.c_void_p]
+        self._library.ve_queue_clear.restype = None
+        self._library.ve_queue_add.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        self._library.ve_queue_add.restype = ctypes.c_int
+        self._library.ve_queue_set_current.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self._library.ve_queue_set_current.restype = ctypes.c_int
+        self._library.ve_queue_get_current.argtypes = [ctypes.c_void_p]
+        self._library.ve_queue_get_current.restype = ctypes.c_int
+        self._library.ve_queue_next.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self._library.ve_queue_next.restype = ctypes.c_int
+        self._library.ve_queue_previous.argtypes = [ctypes.c_void_p]
+        self._library.ve_queue_previous.restype = ctypes.c_int
+        self._library.ve_queue_set_shuffle.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self._library.ve_queue_set_shuffle.restype = None
+        self._library.ve_queue_get_shuffle.argtypes = [ctypes.c_void_p]
+        self._library.ve_queue_get_shuffle.restype = ctypes.c_int
+        self._library.ve_queue_set_repeat.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self._library.ve_queue_set_repeat.restype = None
+        self._library.ve_queue_get_repeat.argtypes = [ctypes.c_void_p]
+        self._library.ve_queue_get_repeat.restype = ctypes.c_int
+
         self._handle = self._library.ve_create()
         if not self._handle:
             raise RuntimeError("O VOID Engine não conseguiu iniciar o dispositivo de áudio.")
@@ -135,6 +156,37 @@ class NativeAudioEngine:
 
     def at_end(self) -> bool:
         return bool(self._library.ve_is_at_end(self._handle))
+
+    def queue_clear(self) -> None:
+        self._library.ve_queue_clear(self._handle)
+
+    def queue_add(self, file_path: str) -> bool:
+        encoded_path = str(Path(file_path).resolve()).encode("utf-8")
+        return bool(self._library.ve_queue_add(self._handle, encoded_path))
+
+    def queue_set_current(self, index: int) -> bool:
+        return bool(self._library.ve_queue_set_current(self._handle, int(index)))
+
+    def queue_current(self) -> int:
+        return int(self._library.ve_queue_get_current(self._handle))
+
+    def queue_next(self, track_ended: bool = False) -> int:
+        return int(self._library.ve_queue_next(self._handle, int(track_ended)))
+
+    def queue_previous(self) -> int:
+        return int(self._library.ve_queue_previous(self._handle))
+
+    def queue_set_shuffle(self, enabled: bool) -> None:
+        self._library.ve_queue_set_shuffle(self._handle, int(bool(enabled)))
+
+    def queue_shuffle(self) -> bool:
+        return bool(self._library.ve_queue_get_shuffle(self._handle))
+
+    def queue_set_repeat(self, enabled: bool) -> None:
+        self._library.ve_queue_set_repeat(self._handle, int(bool(enabled)))
+
+    def queue_repeat(self) -> bool:
+        return bool(self._library.ve_queue_get_repeat(self._handle))
 
     def close(self) -> None:
         if self._handle:
