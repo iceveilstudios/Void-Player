@@ -13,6 +13,7 @@ class NativeAudioEngine:
 
         self._library.ve_create.restype = ctypes.c_void_p
         self._library.ve_destroy.argtypes = [ctypes.c_void_p]
+        self._library.ve_destroy.restype = None
 
         self._library.ve_load.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         self._library.ve_load.restype = ctypes.c_int
@@ -20,18 +21,22 @@ class NativeAudioEngine:
         self._library.ve_play.argtypes = [ctypes.c_void_p]
         self._library.ve_play.restype = ctypes.c_int
         self._library.ve_pause.argtypes = [ctypes.c_void_p]
+        self._library.ve_pause.restype = None
         self._library.ve_stop.argtypes = [ctypes.c_void_p]
+        self._library.ve_stop.restype = None
 
         self._library.ve_set_position_ms.argtypes = [
             ctypes.c_void_p,
             ctypes.c_uint64,
         ]
+        self._library.ve_set_position_ms.restype = None
         self._library.ve_get_position_ms.argtypes = [ctypes.c_void_p]
         self._library.ve_get_position_ms.restype = ctypes.c_uint64
         self._library.ve_get_duration_ms.argtypes = [ctypes.c_void_p]
         self._library.ve_get_duration_ms.restype = ctypes.c_uint64
 
         self._library.ve_set_volume.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        self._library.ve_set_volume.restype = None
         self._library.ve_get_state.argtypes = [ctypes.c_void_p]
         self._library.ve_get_state.restype = ctypes.c_int
         self._library.ve_is_at_end.argtypes = [ctypes.c_void_p]

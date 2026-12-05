@@ -37,6 +37,9 @@ set_target_properties(void_engine PROPERTIES
 )
 
 if(MSVC)
+    set_property(TARGET void_engine PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    )
     target_compile_options(void_engine PRIVATE /W4)
 else()
     target_compile_options(void_engine PRIVATE -Wall -Wextra -Wpedantic)
