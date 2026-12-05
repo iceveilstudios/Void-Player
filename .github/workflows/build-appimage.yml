@@ -45,7 +45,9 @@ jobs:
         run: |
           mkdir -p AppDir/usr/lib AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
           cp -a dist/Void-Player AppDir/usr/lib/
+          cp packaging/linux/void-player.desktop AppDir/void-player.desktop
           cp packaging/linux/void-player.desktop AppDir/usr/share/applications/
+          cp packaging/linux/void-player.svg AppDir/void-player.svg
           cp packaging/linux/void-player.svg AppDir/usr/share/icons/hicolor/scalable/apps/
           cp packaging/linux/AppRun AppDir/AppRun
           chmod +x AppDir/AppRun
