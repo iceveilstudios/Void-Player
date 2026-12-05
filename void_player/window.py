@@ -1,18 +1,21 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFileDialog,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
     QPushButton,
     QSlider,
     QVBoxLayout,
-    QHBoxLayout,
     QWidget,
 )
 
+from .artwork import load_track_artwork
 from .player import AudioPlayer
 
 
@@ -34,29 +37,31 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("VOID PLAYER")
-        self.setMinimumSize(430, 390)
-        self.resize(500, 440)
+        self.setMinimumSize(440, 610)
+        self.resize(520, 680)
 
         self.audio = AudioPlayer(self)
         self.playlist: list[str] = []
         self.current_index = -1
         self.seeking = False
+        self.accent_color = QColor("#d52b3f")
 
         self._build_ui()
         self._connect_signals()
         self._apply_style()
+        self._update_artwork_glow()
         self.audio.set_volume(70)
 
     def _build_ui(self):
         central = QWidget(self)
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(14)
+        layout.setContentsMargins(28, 22, 28, 20)
+        layout.setSpacing(13)
 
         header = QHBoxLayout()
         brand = QLabel("VOID PLAYER")
         brand.setObjectName("brand")
-        version = QLabel("MVP 0.1.0")
+        version = QLabel("0.2.0")
         version.setObjectName("muted")
         header.addWidget(brand)
         header.addStretch()
@@ -68,6 +73,15 @@ class MainWindow(QMainWindow):
         separator.setObjectName("separator")
         layout.addWidget(separator)
 
+        layout.addStretch(1)
+
+        self.cover = QLabel("NO ARTWORK")
+        self.cover.setObjectName("cover")
+        self.cover.setFixedSize(184, 184)
+        self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cover.setScaledContents(False)
+        layout.addWidget(self.cover, alignment=Qt.AlignmentFlag.AlignHCenter)
+
         self.track_title = QLabel("NO MUSIC SELECTED")
         self.track_title.setObjectName("trackTitle")
         self.track_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -77,14 +91,13 @@ class MainWindow(QMainWindow):
         self.track_subtitle.setObjectName("muted")
         self.track_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        layout.addStretch(1)
         layout.addWidget(self.track_title)
         layout.addWidget(self.track_subtitle)
         layout.addStretch(1)
 
         self.open_button = QPushButton("＋   OPEN MUSIC")
         self.open_button.setObjectName("openButton")
-        self.open_button.setMinimumHeight(42)
+        self.open_button.setMinimumHeight(44)
         layout.addWidget(self.open_button)
 
         self.progress = QSlider(Qt.Orientation.Horizontal)
@@ -103,7 +116,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(time_row)
 
         controls = QHBoxLayout()
-        controls.setSpacing(12)
+        controls.setSpacing(13)
         controls.addStretch()
 
         self.previous_button = QPushButton("|◀")
@@ -115,7 +128,7 @@ class MainWindow(QMainWindow):
         self.next_button.setToolTip("Next track")
 
         for button in (self.previous_button, self.play_button, self.next_button):
-            button.setMinimumSize(48, 42)
+            button.setMinimumSize(52, 46)
             controls.addWidget(button)
 
         controls.addStretch()
@@ -127,7 +140,7 @@ class MainWindow(QMainWindow):
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.volume_slider.setRange(0, 100)
         self.volume_slider.setValue(70)
-        self.volume_slider.setMaximumWidth(150)
+        self.volume_slider.setMaximumWidth(170)
         volume_row.addWidget(volume_label)
         volume_row.addStretch()
         volume_row.addWidget(self.volume_slider)
@@ -136,7 +149,7 @@ class MainWindow(QMainWindow):
         footer = QLabel("ICEVEIL STUDIOS")
         footer.setObjectName("footer")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addStretch(1)
+        layout.addSpacing(5)
         layout.addWidget(footer)
 
         self.setCentralWidget(central)
@@ -203,12 +216,44 @@ class MainWindow(QMainWindow):
         self.progress.setEnabled(duration > 0)
         self.total_time.setText(format_time(duration))
 
-    def _update_track_name(self, name):
-        self.track_title.setText(name)
+    def _update_track_name(self, file_path):
+        path = Path(file_path)
+        self.track_title.setText(path.name)
         self.track_subtitle.setText("LOCAL AUDIO FILE")
+
+        pixmap, color = load_track_artwork(str(path))
+        if pixmap is not None:
+            self.cover.setPixmap(
+                pixmap.scaled(
+                    self.cover.size(),
+                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+            self.cover.setText("")
+        else:
+            self.cover.setPixmap(None)
+            self.cover.setText("NO ARTWORK")
+
+        self._set_accent(color or QColor("#d52b3f"))
+
+    def _set_accent(self, color: QColor):
+        self.accent_color = QColor(color)
+        self._apply_style()
+        self._update_artwork_glow()
+
+    def _update_artwork_glow(self):
+        glow = QGraphicsDropShadowEffect(self.cover)
+        glow.setBlurRadius(34)
+        glow.setOffset(0, 0)
+        glow_color = QColor(self.accent_color)
+        glow_color.setAlpha(125)
+        glow.setColor(glow_color)
+        self.cover.setGraphicsEffect(glow)
 
     def _update_play_button(self, state):
         from PySide6.QtMultimedia import QMediaPlayer
+
         self.play_button.setText(
             "Ⅱ" if state == QMediaPlayer.PlaybackState.PlayingState else "▶"
         )
@@ -218,64 +263,83 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Void Player", message)
 
     def _apply_style(self):
-        self.setStyleSheet("""
-            QMainWindow, QWidget {
-                background-color: #101010;
-                color: #e6e6e6;
+        accent = self.accent_color.name()
+        accent_hover = self.accent_color.lighter(118).name()
+        self.setStyleSheet(f"""
+            QMainWindow, QWidget {{
+                background-color: #050505;
+                color: #eeeeee;
                 font-family: "DejaVu Sans", sans-serif;
                 font-size: 10pt;
-            }
-            QLabel#brand {
-                color: #f0f0f0;
-                font-size: 17pt;
+            }}
+            QLabel#brand {{
+                color: #f4f4f4;
+                font-size: 18pt;
                 font-weight: 800;
-                letter-spacing: 2px;
-            }
-            QLabel#trackTitle {
+                letter-spacing: 3px;
+            }}
+            QLabel#trackTitle {{
                 color: #f2f2f2;
-                font-size: 14pt;
+                font-size: 13pt;
                 font-weight: 700;
-            }
-            QLabel#muted, QLabel#footer {
+            }}
+            QLabel#muted, QLabel#footer {{
                 color: #858585;
                 font-size: 8pt;
                 letter-spacing: 1px;
-            }
-            QWidget#separator { background-color: #393939; }
-            QPushButton {
-                background-color: #252525;
-                color: #dddddd;
-                border: 1px solid #484848;
-                border-radius: 4px;
-                padding: 7px 12px;
+            }}
+            QLabel#cover {{
+                background-color: #101010;
+                color: #666666;
+                border: 1px solid #292929;
+                border-radius: 7px;
+                font-size: 8pt;
+                letter-spacing: 2px;
                 font-weight: 700;
-            }
-            QPushButton:hover {
-                background-color: #343434;
-                border-color: #777777;
-            }
-            QPushButton#openButton {
-                background-color: #303030;
-                border: 1px solid #777777;
+            }}
+            QWidget#separator {{ background-color: #292929; }}
+            QPushButton {{
+                background-color: #171717;
+                color: #e5e5e5;
+                border: 1px solid #333333;
+                border-radius: 5px;
+                padding: 8px 13px;
+                font-weight: 700;
+            }}
+            QPushButton:hover {{
+                background-color: #242424;
+                border-color: {accent};
+            }}
+            QPushButton#openButton {{
+                background-color: #111111;
+                border: 1px solid {accent};
                 color: #ffffff;
                 letter-spacing: 1px;
-            }
-            QPushButton#playButton {
-                background-color: #dddddd;
-                color: #111111;
-                border: 1px solid #f0f0f0;
+            }}
+            QPushButton#openButton:hover {{
+                background-color: #1d1d1d;
+                border-color: {accent_hover};
+            }}
+            QPushButton#playButton {{
+                background-color: {accent};
+                color: #ffffff;
+                border: 1px solid {accent};
                 font-size: 15pt;
-            }
-            QSlider::groove:horizontal {
-                background: #383838;
+            }}
+            QPushButton#playButton:hover {{
+                background-color: {accent_hover};
+            }}
+            QSlider::groove:horizontal {{
+                background: #292929;
                 height: 5px;
                 border-radius: 2px;
-            }
-            QSlider::handle:horizontal {
-                background: #e0e0e0;
+            }}
+            QSlider::handle:horizontal {{
+                background: #eeeeee;
                 width: 12px;
                 margin: -4px 0;
                 border-radius: 2px;
-            }
-            QSlider::sub-page:horizontal { background: #aaaaaa; }
+            }}
+            QSlider::sub-page:horizontal {{ background: {accent}; }}
         """)
+
