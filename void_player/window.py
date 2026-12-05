@@ -355,7 +355,7 @@ class MainWindow(QMainWindow):
     def _previous_track(self):
         if not self.playlist:
             return
-        if self.audio.media_player.position() > 3000:
+        if self.audio.position() > 3000:
             self.audio.set_position(0)
             return
         self.current_index = (self.current_index - 1) % len(self.playlist)
@@ -475,6 +475,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._save_current_session()
+        self.audio.shutdown()
         super().closeEvent(event)
 
     def _apply_style(self):

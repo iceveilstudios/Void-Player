@@ -1,7 +1,12 @@
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+
+from .native_engine import NativeAudioEngine
+
+
+NATIVE_AUDIO_FORMATS = {".mp3", ".wav", ".flac", ".ogg"}
 
 
 class AudioPlayer(QObject):
@@ -19,15 +24,21 @@ class AudioPlayer(QObject):
         self.media_player = QMediaPlayer(self)
         self.media_player.setAudioOutput(self.audio_output)
 
-        self.media_player.positionChanged.connect(
-            lambda position: self.position_changed.emit(int(position))
-        )
-        self.media_player.durationChanged.connect(
-            lambda duration: self.duration_changed.emit(int(duration))
-        )
-        self.media_player.playbackStateChanged.connect(
-            lambda state: self.playback_state_changed.emit(state)
-        )
+        self.native_engine = NativeAudioEngine.create()
+        self._native_active = False
+        self._native_state = 0
+        self._native_duration = -1
+        self._volume = 70
+
+        self.native_timer = QTimer(self)
+        self.native_timer.setInterval(100)
+        self.native_timer.timeout.connect(self._poll_native_engine)
+        if self.native_engine:
+            self.native_timer.start()
+
+        self.media_player.positionChanged.connect(self._handle_qt_position)
+        self.media_player.durationChanged.connect(self._handle_qt_duration)
+        self.media_player.playbackStateChanged.connect(self._handle_qt_playback_state)
         self.media_player.errorOccurred.connect(self._handle_error)
         self.media_player.mediaStatusChanged.connect(self._handle_media_status)
 
@@ -37,32 +48,128 @@ class AudioPlayer(QObject):
             self.error_occurred.emit("Não foi possível encontrar o arquivo selecionado.")
             return
 
+        if (
+            self.native_engine
+            and path.suffix.lower() in NATIVE_AUDIO_FORMATS
+            and self.native_engine.load(str(path))
+        ):
+            self.media_player.stop()
+            self._native_active = True
+            self._native_state = 0
+            self._native_duration = -1
+            self.source_changed.emit(str(path))
+            self.native_engine.set_volume(self._volume)
+            if self.native_engine.play():
+                self._poll_native_engine()
+                return
+
+            self._native_active = False
+            self.error_occurred.emit(self.native_engine.last_error)
+
+        self.media_player.stop()
+        self._native_active = False
         self.media_player.setSource(QUrl.fromLocalFile(str(path)))
         self.source_changed.emit(str(path))
         self.media_player.play()
 
     def play(self) -> None:
+        if self._native_active and self.native_engine:
+            if not self.native_engine.play():
+                self.error_occurred.emit(self.native_engine.last_error)
+            return
         self.media_player.play()
 
     def pause(self) -> None:
+        if self._native_active and self.native_engine:
+            self.native_engine.pause()
+            self._poll_native_engine()
+            return
         self.media_player.pause()
 
     def toggle_playback(self) -> None:
+        if self._native_active and self.native_engine:
+            if self.native_engine.state() == 1:
+                self.pause()
+            else:
+                self.play()
+            return
+
         if self.media_player.isPlaying():
             self.pause()
         else:
             self.play()
 
     def set_position(self, position: int) -> None:
+        if self._native_active and self.native_engine:
+            self.native_engine.set_position(position)
+            self._poll_native_engine()
+            return
         self.media_player.setPosition(position)
 
+    def position(self) -> int:
+        if self._native_active and self.native_engine:
+            return self.native_engine.position()
+        return int(self.media_player.position())
+
     def set_volume(self, volume: int) -> None:
-        self.audio_output.setVolume(max(0, min(volume, 100)) / 100)
+        self._volume = max(0, min(int(volume), 100))
+        self.audio_output.setVolume(self._volume / 100)
+        if self.native_engine:
+            self.native_engine.set_volume(self._volume)
+
+    def shutdown(self) -> None:
+        self.native_timer.stop()
+        if self.native_engine:
+            self.native_engine.close()
+            self.native_engine = None
+        self.media_player.stop()
+
+    def _poll_native_engine(self) -> None:
+        if not self._native_active or not self.native_engine:
+            return
+
+        position = self.native_engine.position()
+        duration = self.native_engine.duration()
+
+        if duration != self._native_duration:
+            self._native_duration = duration
+            self.duration_changed.emit(duration)
+
+        self.position_changed.emit(position)
+
+        state = self.native_engine.state()
+        previous_state = self._native_state
+        if state != previous_state:
+            self._native_state = state
+            qt_states = {
+                0: QMediaPlayer.PlaybackState.StoppedState,
+                1: QMediaPlayer.PlaybackState.PlayingState,
+                2: QMediaPlayer.PlaybackState.PausedState,
+            }
+            self.playback_state_changed.emit(qt_states[state])
+
+            if previous_state == 1 and state == 0 and self.native_engine.at_end():
+                self.track_ended.emit()
+
+    def _handle_qt_position(self, position: int) -> None:
+        if not self._native_active:
+            self.position_changed.emit(int(position))
+
+    def _handle_qt_duration(self, duration: int) -> None:
+        if not self._native_active:
+            self.duration_changed.emit(int(duration))
+
+    def _handle_qt_playback_state(self, state) -> None:
+        if not self._native_active:
+            self.playback_state_changed.emit(state)
 
     def _handle_media_status(self, status) -> None:
-        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+        if (
+            not self._native_active
+            and status == QMediaPlayer.MediaStatus.EndOfMedia
+        ):
             self.track_ended.emit()
 
     def _handle_error(self, _error, error_string: str) -> None:
-        if error_string:
+        if not self._native_active and error_string:
             self.error_occurred.emit(error_string)

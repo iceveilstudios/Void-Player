@@ -4,9 +4,9 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
 **Versão:** 0.5.0  
 **Platforms:** Linux and Windows  
-**Language:** Python  
-**Interface:** PySide6  
-**Audio:** Qt Multimedia
+**Engine:** C (miniaudio)  
+**Interface and complementary features:** Python + PySide6  
+**Audio:** VOID Engine (native C) + Qt Multimedia fallback
 
 ## Recursos atuais
 
@@ -66,7 +66,7 @@ python main.py
 
 ## Audio formats
 
-Qt Multimedia uses the multimedia backend available on the operating system. MP3, WAV, FLAC, OGG, M4A and other formats depend on the backend and installed codecs.
+The native VOID Engine uses miniaudio for MP3, WAV, FLAC and OGG/Vorbis playback. M4A, AAC, Opus, WMA and formats not decoded by the native engine continue through the Qt Multimedia fallback. The available formats in that fallback depend on the operating-system backend and installed codecs.
 
 Embedded cover extraction is handled by Mutagen and depends on the audio file containing artwork metadata. External folder artwork lookup is not included yet.
 
@@ -87,7 +87,7 @@ void-player/
 │   └── window.py
 ├── main.py
 ├── requirements.txt
-└── README.md
+├── CMakeLists.txt\n└── README.md
 ```
 
 ## Planned
