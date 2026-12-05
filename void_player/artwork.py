@@ -1,7 +1,8 @@
 from pathlib import Path
 
-from mutagen import File
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPixmap
+from mutagen import File
 
 
 def _cover_bytes(audio) -> bytes | None:
@@ -44,14 +45,14 @@ def load_track_artwork(file_path: str) -> tuple[QPixmap | None, QColor | None]:
 
         pixmap = QPixmap.fromImage(image)
         sample = image.scaled(
-            1, 1,
-            aspectMode=__import__("PySide6").QtCore.Qt.AspectRatioMode.IgnoreAspectRatio,
-            mode=__import__("PySide6").QtCore.Qt.TransformationMode.SmoothTransformation,
+            1,
+            1,
+            Qt.AspectRatioMode.IgnoreAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
         )
-        color = sample.pixelColor(0, 0)
+        color = sample.pixelColor(0, 0).toHsv()
 
         # Keep the accent visible on a black interface.
-        color = color.toHsv()
         color.setHsv(
             color.hue() if color.hue() >= 0 else 0,
             max(90, color.saturation()),
