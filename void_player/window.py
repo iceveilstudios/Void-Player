@@ -1,12 +1,15 @@
+import random
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QFileDialog,
     QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -16,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .artwork import load_track_artwork
-from .history import load_recent_tracks, save_recent_tracks
+from .history import clear_session, load_recent_tracks, load_session, save_recent_tracks, save_session
 from .player import AudioPlayer
 
 
@@ -38,13 +41,16 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("VOID PLAYER")
-        self.setMinimumSize(440, 610)
-        self.resize(520, 680)
+        self.setMinimumSize(760, 570)
+        self.resize(900, 650)
 
         self.audio = AudioPlayer(self)
         self.playlist: list[str] = []
         self.current_index = -1
         self.seeking = False
+        self.shuffle_enabled = False
+        self.repeat_enabled = False
+        self._updating_playlist = False
         self.accent_color = QColor("#d52b3f")
 
         self._build_ui()
@@ -55,56 +61,86 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self):
         central = QWidget(self)
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(28, 22, 28, 20)
-        layout.setSpacing(13)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(25, 20, 25, 18)
+        root.setSpacing(13)
 
         header = QHBoxLayout()
         brand = QLabel("VOID PLAYER")
         brand.setObjectName("brand")
-        version = QLabel("0.3.0")
+        available_fonts = set(QFontDatabase.families())
+        brand_font = next(
+            (name for name in ("Aptos Display", "Segoe UI", "Trebuchet MS", "DejaVu Sans")
+             if name in available_fonts),
+            "Sans Serif",
+        )
+        title_font = QFont(brand_font, 19, QFont.Weight.Bold)
+        title_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
+        brand.setFont(title_font)
+
+        version = QLabel("0.4.0")
         version.setObjectName("muted")
         header.addWidget(brand)
         header.addStretch()
         header.addWidget(version)
-        layout.addLayout(header)
+        root.addLayout(header)
 
         separator = QWidget()
         separator.setFixedHeight(1)
         separator.setObjectName("separator")
-        layout.addWidget(separator)
+        root.addWidget(separator)
 
-        layout.addStretch(1)
+        content = QHBoxLayout()
+        content.setSpacing(22)
+
+        sidebar = QVBoxLayout()
+        sidebar.setSpacing(9)
+        playlist_header = QHBoxLayout()
+        playlist_title = QLabel("YOUR QUEUE")
+        playlist_title.setObjectName("sectionTitle")
+        self.track_count = QLabel("0 TRACKS")
+        self.track_count.setObjectName("muted")
+        playlist_header.addWidget(playlist_title)
+        playlist_header.addStretch()
+        playlist_header.addWidget(self.track_count)
+        sidebar.addLayout(playlist_header)
+
+        self.playlist_widget = QListWidget()
+        self.playlist_widget.setObjectName("playlist")
+        self.playlist_widget.setMinimumWidth(215)
+        sidebar.addWidget(self.playlist_widget, 1)
+
+        self.add_button = QPushButton("＋  ADD MUSIC")
+        self.add_button.setObjectName("openButton")
+        self.add_button.setMinimumHeight(40)
+        sidebar.addWidget(self.add_button)
+        content.addLayout(sidebar, 1)
+
+        player_panel = QVBoxLayout()
+        player_panel.setSpacing(11)
+        player_panel.addStretch(1)
 
         self.cover = QLabel("NO ARTWORK")
         self.cover.setObjectName("cover")
-        self.cover.setFixedSize(184, 184)
+        self.cover.setFixedSize(190, 190)
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.setScaledContents(False)
-        layout.addWidget(self.cover, alignment=Qt.AlignmentFlag.AlignHCenter)
+        player_panel.addWidget(self.cover, alignment=Qt.AlignmentFlag.AlignHCenter)
 
         self.track_title = QLabel("NO MUSIC SELECTED")
         self.track_title.setObjectName("trackTitle")
         self.track_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.track_title.setWordWrap(True)
-
-        self.track_subtitle = QLabel("OPEN A LOCAL AUDIO FILE")
+        self.track_subtitle = QLabel("ADD MUSIC TO YOUR QUEUE")
         self.track_subtitle.setObjectName("muted")
         self.track_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        layout.addWidget(self.track_title)
-        layout.addWidget(self.track_subtitle)
-        layout.addStretch(1)
-
-        self.open_button = QPushButton("＋   OPEN MUSIC")
-        self.open_button.setObjectName("openButton")
-        self.open_button.setMinimumHeight(44)
-        layout.addWidget(self.open_button)
+        player_panel.addWidget(self.track_title)
+        player_panel.addWidget(self.track_subtitle)
 
         self.progress = QSlider(Qt.Orientation.Horizontal)
         self.progress.setRange(0, 0)
         self.progress.setEnabled(False)
-        layout.addWidget(self.progress)
+        player_panel.addWidget(self.progress)
 
         time_row = QHBoxLayout()
         self.current_time = QLabel("00:00")
@@ -114,12 +150,11 @@ class MainWindow(QMainWindow):
         time_row.addWidget(self.current_time)
         time_row.addStretch()
         time_row.addWidget(self.total_time)
-        layout.addLayout(time_row)
+        player_panel.addLayout(time_row)
 
         controls = QHBoxLayout()
-        controls.setSpacing(13)
+        controls.setSpacing(9)
         controls.addStretch()
-
         self.previous_button = QPushButton("|◀")
         self.previous_button.setToolTip("Previous track")
         self.play_button = QPushButton("▶")
@@ -127,13 +162,23 @@ class MainWindow(QMainWindow):
         self.play_button.setToolTip("Play / Pause")
         self.next_button = QPushButton("▶|")
         self.next_button.setToolTip("Next track")
-
         for button in (self.previous_button, self.play_button, self.next_button):
-            button.setMinimumSize(52, 46)
+            button.setMinimumSize(49, 44)
             controls.addWidget(button)
-
         controls.addStretch()
-        layout.addLayout(controls)
+        player_panel.addLayout(controls)
+
+        modes = QHBoxLayout()
+        modes.setSpacing(8)
+        self.shuffle_button = QPushButton("SHUFFLE OFF")
+        self.shuffle_button.setCheckable(True)
+        self.shuffle_button.setToolTip("Play tracks in random order")
+        self.repeat_button = QPushButton("LOOP OFF")
+        self.repeat_button.setCheckable(True)
+        self.repeat_button.setToolTip("Repeat the current track")
+        modes.addWidget(self.shuffle_button)
+        modes.addWidget(self.repeat_button)
+        player_panel.addLayout(modes)
 
         volume_row = QHBoxLayout()
         volume_label = QLabel("VOLUME")
@@ -141,25 +186,30 @@ class MainWindow(QMainWindow):
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.volume_slider.setRange(0, 100)
         self.volume_slider.setValue(70)
-        self.volume_slider.setMaximumWidth(170)
         volume_row.addWidget(volume_label)
         volume_row.addStretch()
         volume_row.addWidget(self.volume_slider)
-        layout.addLayout(volume_row)
+        player_panel.addLayout(volume_row)
+        player_panel.addStretch(1)
+
+        content.addLayout(player_panel, 2)
+        root.addLayout(content, 1)
 
         footer = QLabel("ICEVEIL STUDIOS")
         footer.setObjectName("footer")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addSpacing(5)
-        layout.addWidget(footer)
-
+        root.addWidget(footer)
         self.setCentralWidget(central)
 
     def _connect_signals(self):
-        self.open_button.clicked.connect(self._choose_files)
+        self.add_button.clicked.connect(self._choose_files)
         self.play_button.clicked.connect(self._toggle_playback)
         self.previous_button.clicked.connect(self._previous_track)
         self.next_button.clicked.connect(self._next_track)
+        self.shuffle_button.clicked.connect(self._toggle_shuffle)
+        self.repeat_button.clicked.connect(self._toggle_repeat)
+        self.playlist_widget.itemDoubleClicked.connect(self._play_selected_track)
+        self.playlist_widget.currentRowChanged.connect(self._selection_changed)
         self.progress.sliderPressed.connect(self._begin_seek)
         self.progress.sliderReleased.connect(self._finish_seek)
         self.volume_slider.valueChanged.connect(self.audio.set_volume)
@@ -169,51 +219,124 @@ class MainWindow(QMainWindow):
         self.audio.playback_state_changed.connect(self._update_play_button)
         self.audio.source_changed.connect(self._update_track_name)
         self.audio.error_occurred.connect(self._show_player_error)
+        self.audio.track_ended.connect(self._handle_track_ended)
 
     def offer_recent_tracks(self):
-        recent_tracks = load_recent_tracks()
-        if not recent_tracks:
+        session = load_session()
+        if session:
+            tracks = session["tracks"]
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("VOID PLAYER")
+            dialog.setText(
+                f"Encontramos uma sessão anterior com {len(tracks)} música(s).\n"
+                "Deseja restaurar sua fila?"
+            )
+            dialog.setIcon(QMessageBox.Icon.Question)
+            restore_button = dialog.addButton(
+                "RESTAURAR SESSÃO", QMessageBox.ButtonRole.AcceptRole
+            )
+            new_button = dialog.addButton(
+                "NOVA SESSÃO", QMessageBox.ButtonRole.ActionRole
+            )
+            dialog.addButton("CANCELAR", QMessageBox.ButtonRole.RejectRole)
+            dialog.exec()
+
+            if dialog.clickedButton() is restore_button:
+                self.playlist = tracks
+                self.current_index = session["current_index"]
+                self.shuffle_enabled = session["shuffle"]
+                self.repeat_enabled = session["repeat"]
+                self._refresh_playlist()
+                self._update_mode_buttons()
+                self._load_current_track()
+            elif dialog.clickedButton() is new_button:
+                clear_session()
+                self.playlist = []
+                self.current_index = -1
+                self._refresh_playlist()
             return
 
-        dialog = QMessageBox(self)
-        dialog.setWindowTitle("VOID PLAYER")
-        dialog.setText(
-            f"Encontramos {len(recent_tracks)} música(s) no seu histórico.\n"
-            "O que você deseja fazer?"
-        )
-        dialog.setIcon(QMessageBox.Icon.Question)
-
-        recent_button = dialog.addButton(
-            "ABRIR MÚSICAS RECENTES", QMessageBox.ButtonRole.AcceptRole
-        )
-        new_button = dialog.addButton(
-            "ABRIR NOVAS MÚSICAS", QMessageBox.ButtonRole.ActionRole
-        )
-        dialog.addButton("CANCELAR", QMessageBox.ButtonRole.RejectRole)
-        dialog.exec()
-
-        if dialog.clickedButton() is recent_button:
-            self.playlist = recent_tracks
-            self.current_index = len(self.playlist) - 1
-            self._load_current_track()
-        elif dialog.clickedButton() is new_button:
-            self._choose_files()
+        recent_tracks = load_recent_tracks()
+        if recent_tracks:
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("VOID PLAYER")
+            dialog.setText(
+                f"Encontramos {len(recent_tracks)} música(s) no histórico recente.\n"
+                "Deseja adicioná-las à fila?"
+            )
+            dialog.setIcon(QMessageBox.Icon.Question)
+            recent_button = dialog.addButton(
+                "ABRIR RECENTES", QMessageBox.ButtonRole.AcceptRole
+            )
+            dialog.addButton("COMEÇAR VAZIO", QMessageBox.ButtonRole.RejectRole)
+            dialog.exec()
+            if dialog.clickedButton() is recent_button:
+                self.playlist = recent_tracks
+                self.current_index = 0
+                self._refresh_playlist()
+                self._load_current_track()
 
     def _choose_files(self):
         files, _ = QFileDialog.getOpenFileNames(
-            self, "Open audio files", str(Path.home()), AUDIO_FILTER
+            self, "Add audio files", str(Path.home()), AUDIO_FILTER
         )
         if not files:
             return
 
-        self.playlist = files
-        self.current_index = 0
-        save_recent_tracks(files)
-        self._load_current_track()
+        added = []
+        for file_path in files:
+            path = str(Path(file_path).expanduser().resolve())
+            if path not in self.playlist and Path(path).is_file():
+                self.playlist.append(path)
+                added.append(path)
+
+        if not added:
+            return
+
+        save_recent_tracks(added)
+        if self.current_index < 0:
+            self.current_index = 0
+            self._refresh_playlist()
+            self._load_current_track()
+        else:
+            self._refresh_playlist()
+            self._save_current_session()
+
+    def _refresh_playlist(self):
+        self._updating_playlist = True
+        self.playlist_widget.clear()
+        for index, path in enumerate(self.playlist):
+            item = QListWidgetItem(Path(path).stem)
+            item.setToolTip(path)
+            self.playlist_widget.addItem(item)
+            if index == self.current_index:
+                item.setText("▶  " + Path(path).stem)
+        if 0 <= self.current_index < len(self.playlist):
+            self.playlist_widget.setCurrentRow(self.current_index)
+        self._updating_playlist = False
+        self.track_count.setText(
+            f"{len(self.playlist)} TRACK" if len(self.playlist) == 1
+            else f"{len(self.playlist)} TRACKS"
+        )
+
+    def _selection_changed(self, row):
+        if self._updating_playlist or row < 0 or row >= len(self.playlist):
+            return
+        self.current_index = row
+        self._save_current_session()
+
+    def _play_selected_track(self, item):
+        row = self.playlist_widget.row(item)
+        if 0 <= row < len(self.playlist):
+            self.current_index = row
+            self._refresh_playlist()
+            self._load_current_track()
 
     def _load_current_track(self):
         if 0 <= self.current_index < len(self.playlist):
+            self._refresh_playlist()
             self.audio.open_file(self.playlist[self.current_index])
+            self._save_current_session()
 
     def _toggle_playback(self):
         if self.current_index < 0:
@@ -222,14 +345,64 @@ class MainWindow(QMainWindow):
             self.audio.toggle_playback()
 
     def _previous_track(self):
-        if self.playlist:
-            self.current_index = max(0, self.current_index - 1)
-            self._load_current_track()
+        if not self.playlist:
+            return
+        if self.audio.media_player.position() > 3000:
+            self.audio.set_position(0)
+            return
+        self.current_index = (self.current_index - 1) % len(self.playlist)
+        self._load_current_track()
 
     def _next_track(self):
-        if self.playlist:
-            self.current_index = min(len(self.playlist) - 1, self.current_index + 1)
-            self._load_current_track()
+        if not self.playlist:
+            return
+        self._advance_track()
+
+    def _advance_track(self):
+        if not self.playlist:
+            return
+        if self.shuffle_enabled and len(self.playlist) > 1:
+            choices = [i for i in range(len(self.playlist)) if i != self.current_index]
+            self.current_index = random.choice(choices)
+        elif self.current_index < len(self.playlist) - 1:
+            self.current_index += 1
+        elif self.repeat_enabled:
+            self.current_index = 0
+        else:
+            return
+        self._load_current_track()
+
+    def _handle_track_ended(self):
+        if self.repeat_enabled and self.current_index >= 0:
+            self.audio.set_position(0)
+            self.audio.play()
+        else:
+            self._advance_track()
+
+    def _toggle_shuffle(self, checked):
+        self.shuffle_enabled = checked
+        self._update_mode_buttons()
+        self._save_current_session()
+
+    def _toggle_repeat(self, checked):
+        self.repeat_enabled = checked
+        self._update_mode_buttons()
+        self._save_current_session()
+
+    def _update_mode_buttons(self):
+        self.shuffle_button.setText("SHUFFLE ON" if self.shuffle_enabled else "SHUFFLE OFF")
+        self.repeat_button.setText("LOOP ON" if self.repeat_enabled else "LOOP OFF")
+        self.shuffle_button.setChecked(self.shuffle_enabled)
+        self.repeat_button.setChecked(self.repeat_enabled)
+
+    def _save_current_session(self):
+        if self.playlist and self.current_index >= 0:
+            save_session(
+                self.playlist,
+                self.current_index,
+                self.shuffle_enabled,
+                self.repeat_enabled,
+            )
 
     def _begin_seek(self):
         self.seeking = True
@@ -250,9 +423,8 @@ class MainWindow(QMainWindow):
 
     def _update_track_name(self, file_path):
         path = Path(file_path)
-        self.track_title.setText(path.name)
+        self.track_title.setText(path.stem)
         self.track_subtitle.setText("LOCAL AUDIO FILE")
-
         pixmap, color = load_track_artwork(str(path))
         if pixmap is not None:
             self.cover.setPixmap(
@@ -266,7 +438,6 @@ class MainWindow(QMainWindow):
         else:
             self.cover.clear()
             self.cover.setText("NO ARTWORK")
-
         self._set_accent(color or QColor("#d52b3f"))
 
     def _set_accent(self, color: QColor):
@@ -285,7 +456,6 @@ class MainWindow(QMainWindow):
 
     def _update_play_button(self, state):
         from PySide6.QtMultimedia import QMediaPlayer
-
         self.play_button.setText(
             "Ⅱ" if state == QMediaPlayer.PlaybackState.PlayingState else "▶"
         )
@@ -294,6 +464,10 @@ class MainWindow(QMainWindow):
         if message:
             QMessageBox.warning(self, "Void Player", message)
 
+    def closeEvent(self, event):
+        self._save_current_session()
+        super().closeEvent(event)
+
     def _apply_style(self):
         accent = self.accent_color.name()
         accent_hover = self.accent_color.lighter(118).name()
@@ -301,14 +475,19 @@ class MainWindow(QMainWindow):
             QMainWindow, QWidget {{
                 background-color: #050505;
                 color: #eeeeee;
-                font-family: "DejaVu Sans", sans-serif;
-                font-size: 10pt;
+                font-family: "Segoe UI", "DejaVu Sans", sans-serif;
+                font-size: 9pt;
             }}
             QLabel#brand {{
                 color: #f4f4f4;
-                font-size: 18pt;
+                font-size: 19pt;
                 font-weight: 800;
-                letter-spacing: 3px;
+            }}
+            QLabel#sectionTitle {{
+                color: #eeeeee;
+                font-size: 9pt;
+                font-weight: 800;
+                letter-spacing: 1px;
             }}
             QLabel#trackTitle {{
                 color: #f2f2f2;
@@ -330,17 +509,40 @@ class MainWindow(QMainWindow):
                 font-weight: 700;
             }}
             QWidget#separator {{ background-color: #292929; }}
+            QListWidget#playlist {{
+                background: #0b0b0b;
+                border: 1px solid #262626;
+                border-radius: 6px;
+                padding: 5px;
+                outline: 0;
+            }}
+            QListWidget#playlist::item {{
+                color: #bdbdbd;
+                padding: 11px 8px;
+                border-radius: 4px;
+                margin: 2px 0;
+            }}
+            QListWidget#playlist::item:selected {{
+                background: #211014;
+                color: #ffffff;
+                border-left: 2px solid {accent};
+            }}
             QPushButton {{
                 background-color: #171717;
                 color: #e5e5e5;
                 border: 1px solid #333333;
                 border-radius: 5px;
-                padding: 8px 13px;
+                padding: 8px 10px;
                 font-weight: 700;
             }}
             QPushButton:hover {{
                 background-color: #242424;
                 border-color: {accent};
+            }}
+            QPushButton:checked {{
+                background-color: #251116;
+                border-color: {accent};
+                color: #ffffff;
             }}
             QPushButton#openButton {{
                 background-color: #111111;

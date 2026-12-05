@@ -10,6 +10,7 @@ class AudioPlayer(QObject):
     playback_state_changed = Signal(object)
     source_changed = Signal(str)
     error_occurred = Signal(str)
+    track_ended = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -18,7 +19,6 @@ class AudioPlayer(QObject):
         self.media_player = QMediaPlayer(self)
         self.media_player.setAudioOutput(self.audio_output)
 
-        # Convert Qt's qlonglong/enum signals to the Python signal types above.
         self.media_player.positionChanged.connect(
             lambda position: self.position_changed.emit(int(position))
         )
@@ -29,10 +29,10 @@ class AudioPlayer(QObject):
             lambda state: self.playback_state_changed.emit(state)
         )
         self.media_player.errorOccurred.connect(self._handle_error)
+        self.media_player.mediaStatusChanged.connect(self._handle_media_status)
 
     def open_file(self, file_path: str) -> None:
         path = Path(file_path).expanduser().resolve()
-
         if not path.is_file():
             self.error_occurred.emit("The selected file could not be found.")
             return
@@ -58,6 +58,10 @@ class AudioPlayer(QObject):
 
     def set_volume(self, volume: int) -> None:
         self.audio_output.setVolume(max(0, min(volume, 100)) / 100)
+
+    def _handle_media_status(self, status) -> None:
+        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.track_ended.emit()
 
     def _handle_error(self, _error, error_string: str) -> None:
         if error_string:

@@ -2,7 +2,7 @@
 
 A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
-**Version:** 0.3.0  
+**Version:** 0.4.0  
 **Platforms:** Linux and Windows  
 **Language:** Python  
 **Interface:** PySide6  
@@ -10,20 +10,24 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
 ## Current features
 
-- Open local audio files
-- Play and pause
-- Move between files selected in the same file-picker session
-- Save up to 50 recently opened tracks locally
-- Offer to reopen recent music or choose new files at startup
+- Open and queue multiple local audio files
+- Add more tracks without replacing the current queue
+- Sidebar queue with double-click playback
+- Play, pause, previous and next track controls
+- Shuffle playback
+- Repeat the current track
+- Automatically advance when a track ends
+- Restore the previous queue and current track on next launch
+- Persist queue, selected track and playback modes locally
+- Keep a recent-track list for compatibility with earlier versions
 - Automatically skip tracks that have been moved or deleted
-- Seek through the current track
-- Control volume
+- Seek through the current track and control volume
 - Display filename and playback duration
 - Read embedded album artwork when available
 - Extract a dominant artwork color for the interface accent
 - Keep the interface background black while adapting the artwork glow, play button and progress bar to the current track
 
-Recent-track history is stored on the computer in the application's data directory. Music files are not copied or uploaded. The history stores file paths, so a track may no longer be available if it is moved or deleted.
+The session and recent-track data are stored locally in the application's data directory. Music files are not copied or uploaded. The session stores file paths, so a track may no longer be available if it is moved or deleted.
 
 When a file has no embedded artwork or its artwork cannot be read, VOID PLAYER uses a restrained red accent.
 
@@ -70,21 +74,25 @@ Embedded cover extraction is handled by Mutagen and depends on the audio file co
 
 ```text
 void-player/
+├── Backup/
+├── Distribuicao/
+├── .github/
+├── packaging/
+├── void_player/
+│   ├── __init__.py
+│   ├── app.py
+│   ├── artwork.py
+│   ├── history.py
+│   ├── player.py
+│   └── window.py
 ├── main.py
 ├── requirements.txt
-├── README.md
-└── void_player/
-    ├── __init__.py
-    ├── app.py
-    ├── artwork.py
-    ├── history.py
-    ├── player.py
-    └── window.py
+└── README.md
 ```
 
 ## Planned
 
-Permanent playlists, shuffle and repeat modes, richer metadata display, visualizers, lyrics, global shortcuts, system-tray integration and packaging are planned for later milestones.
+Richer metadata display, visualizers, lyrics, global shortcuts and system-tray integration.
 
 ## License
 

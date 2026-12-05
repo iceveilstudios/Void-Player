@@ -6,9 +6,10 @@ from PySide6.QtCore import QStandardPaths
 
 MAX_RECENT_TRACKS = 50
 HISTORY_FILENAME = "recent_tracks.json"
+SESSION_FILENAME = "session.json"
 
 
-def _history_file() -> Path:
+def _data_directory() -> Path:
     data_location = QStandardPaths.writableLocation(
         QStandardPaths.StandardLocation.AppDataLocation
     )
@@ -17,70 +18,138 @@ def _history_file() -> Path:
         if data_location
         else Path.home() / ".void-player"
     )
-
     data_dir.mkdir(parents=True, exist_ok=True)
-    return data_dir / HISTORY_FILENAME
+    return data_dir
 
 
-def load_recent_tracks() -> list[str]:
-    history_file = _history_file()
+def _history_file() -> Path:
+    return _data_directory() / HISTORY_FILENAME
 
+
+def _session_file() -> Path:
+    return _data_directory() / SESSION_FILENAME
+
+
+def _read_json(path: Path) -> dict:
     try:
-        data = json.loads(history_file.read_text(encoding="utf-8"))
-        stored_tracks = data.get("tracks", [])
-    except (OSError, json.JSONDecodeError, AttributeError, TypeError):
-        return []
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError, TypeError):
+        return {}
 
-    if not isinstance(stored_tracks, list):
-        return []
 
-    available_tracks = []
-    for item in stored_tracks:
+def _write_json(path: Path, payload: dict) -> None:
+    temporary_file = path.with_suffix(".tmp")
+    try:
+        temporary_file.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        temporary_file.replace(path)
+    except OSError:
+        try:
+            temporary_file.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _available_paths(items) -> list[str]:
+    available = []
+    if not isinstance(items, list):
+        return available
+
+    for item in items:
         if not isinstance(item, str):
             continue
         path = Path(item).expanduser()
         if path.is_file():
             resolved = str(path.resolve())
-            if resolved not in available_tracks:
-                available_tracks.append(resolved)
+            if resolved not in available:
+                available.append(resolved)
+    return available
 
-    if available_tracks != stored_tracks:
-        _write_history(available_tracks)
 
-    return available_tracks[-MAX_RECENT_TRACKS:]
+def load_recent_tracks() -> list[str]:
+    data = _read_json(_history_file())
+    tracks = _available_paths(data.get("tracks", []))
+    if tracks != data.get("tracks", []):
+        _write_json(_history_file(), {"tracks": tracks[-MAX_RECENT_TRACKS:]})
+    return tracks[-MAX_RECENT_TRACKS:]
 
 
 def save_recent_tracks(new_tracks: list[str]) -> list[str]:
     recent_tracks = load_recent_tracks()
-
     for item in new_tracks:
         path = Path(item).expanduser()
         if not path.is_file():
             continue
-
         resolved = str(path.resolve())
         if resolved in recent_tracks:
             recent_tracks.remove(resolved)
         recent_tracks.append(resolved)
 
     recent_tracks = recent_tracks[-MAX_RECENT_TRACKS:]
-    _write_history(recent_tracks)
+    _write_json(_history_file(), {"tracks": recent_tracks})
     return recent_tracks
 
 
-def _write_history(tracks: list[str]) -> None:
-    history_file = _history_file()
-    temporary_file = history_file.with_suffix(".tmp")
-    payload = {"tracks": tracks}
+def load_session() -> dict:
+    data = _read_json(_session_file())
+    tracks = _available_paths(data.get("tracks", []))
+    if not tracks:
+        return {}
 
+    current_path = data.get("current_path")
     try:
-        temporary_file.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        temporary_file.replace(history_file)
+        old_index = int(data.get("current_index", 0))
+    except (TypeError, ValueError):
+        old_index = 0
+
+    current_index = tracks.index(current_path) if current_path in tracks else old_index
+    current_index = max(0, min(current_index, len(tracks) - 1))
+
+    return {
+        "tracks": tracks,
+        "current_index": current_index,
+        "shuffle": bool(data.get("shuffle", False)),
+        "repeat": bool(data.get("repeat", False)),
+    }
+
+
+def save_session(
+    tracks: list[str],
+    current_index: int,
+    shuffle: bool = False,
+    repeat: bool = False,
+) -> None:
+    current_path = (
+        tracks[current_index]
+        if 0 <= current_index < len(tracks)
+        else None
+    )
+    valid_tracks = _available_paths(tracks)
+    if not valid_tracks:
+        return
+
+    if current_path in valid_tracks:
+        current_index = valid_tracks.index(current_path)
+    else:
+        current_index = max(0, min(int(current_index), len(valid_tracks) - 1))
+
+    _write_json(
+        _session_file(),
+        {
+            "tracks": valid_tracks,
+            "current_index": current_index,
+            "current_path": valid_tracks[current_index],
+            "shuffle": bool(shuffle),
+            "repeat": bool(repeat),
+        },
+    )
+
+
+def clear_session() -> None:
+    try:
+        _session_file().unlink(missing_ok=True)
     except OSError:
-        try:
-            temporary_file.unlink(missing_ok=True)
-        except OSError:
-            pass
+        pass
