@@ -232,7 +232,7 @@ class MainWindow(QMainWindow):
             )
             self.cover.setText("")
         else:
-            self.cover.setPixmap(None)
+            self.cover.clear()
             self.cover.setText("NO ARTWORK")
 
         self._set_accent(color or QColor("#d52b3f"))
