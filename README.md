@@ -2,13 +2,13 @@
 
 A lightweight, offline-first desktop music player by Iceveil Studios.
 
-**Stage:** MVP foundation  
+**Version:** 0.2.0  
 **Platforms:** Linux and Windows  
 **Language:** Python  
 **Interface:** PySide6  
 **Audio:** Qt Multimedia
 
-## MVP goals
+## Current features
 
 - Open local audio files
 - Play and pause
@@ -16,11 +16,17 @@ A lightweight, offline-first desktop music player by Iceveil Studios.
 - Seek through the current track
 - Control volume
 - Display filename and playback duration
+- Read embedded album artwork when available
+- Extract a dominant artwork color for the interface accent
+- Keep the interface background black while adapting the artwork glow, play button and progress bar to the current track
+
+When a file has no embedded artwork or its artwork cannot be read, VOID PLAYER uses a restrained red accent.
 
 ## Requirements
 
 - Python 3.10+
 - PySide6
+- Mutagen
 
 ## Setup
 
@@ -53,6 +59,8 @@ python main.py
 
 Qt Multimedia uses the multimedia backend available on the operating system. MP3, WAV, FLAC, OGG, M4A and other formats depend on the backend and installed codecs.
 
+Embedded cover extraction is handled by Mutagen and depends on the audio file containing artwork metadata. External folder artwork lookup is not included yet.
+
 ## Project structure
 
 ```text
@@ -60,15 +68,17 @@ void-player/
 ├── main.py
 ├── requirements.txt
 ├── README.md
-├── .gitignore
 └── void_player/
     ├── __init__.py
     ├── app.py
+    ├── artwork.py
     ├── player.py
     └── window.py
 ```
 
-This is the first MVP foundation. Library management, permanent playlists, skins, visualizers, lyrics, session restoration, global shortcuts and system-tray integration are planned for later milestones.
+## Planned
+
+Permanent playlists, shuffle and repeat modes, richer metadata display, visualizers, lyrics, session restoration, global shortcuts, system-tray integration and packaging are planned for later milestones.
 
 ## License
 
