@@ -172,7 +172,12 @@ void ve_set_position_ms(ve_context* context, uint64_t position_ms)
     }
 
     const double target_seconds = (double)position_ms / 1000.0;
-    const ma_uint32 sample_rate = ma_engine_get_sample_rate(&context->engine);
+    ma_uint32 sample_rate = 0;
+    if (ma_sound_get_data_format(&context->sound, NULL, NULL, &sample_rate, NULL, 0) != MA_SUCCESS ||
+        sample_rate == 0) {
+        return;
+    }
+
     const ma_uint64 target_frames = (ma_uint64)(target_seconds * (double)sample_rate);
 
     ma_sound_seek_to_pcm_frame(&context->sound, target_frames);

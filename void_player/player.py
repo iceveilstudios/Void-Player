@@ -66,6 +66,9 @@ class AudioPlayer(QObject):
             self._native_active = False
             self.error_occurred.emit(self.native_engine.last_error)
 
+        if self.native_engine:
+            self.native_engine.stop()
+
         self.media_player.stop()
         self._native_active = False
         self.media_player.setSource(QUrl.fromLocalFile(str(path)))
