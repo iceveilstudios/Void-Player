@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from .artwork import load_track_artwork
+from .history import load_recent_tracks, save_recent_tracks
 from .player import AudioPlayer
 
 
@@ -61,7 +62,7 @@ class MainWindow(QMainWindow):
         header = QHBoxLayout()
         brand = QLabel("VOID PLAYER")
         brand.setObjectName("brand")
-        version = QLabel("0.2.0")
+        version = QLabel("0.3.0")
         version.setObjectName("muted")
         header.addWidget(brand)
         header.addStretch()
@@ -169,14 +170,45 @@ class MainWindow(QMainWindow):
         self.audio.source_changed.connect(self._update_track_name)
         self.audio.error_occurred.connect(self._show_player_error)
 
+    def offer_recent_tracks(self):
+        recent_tracks = load_recent_tracks()
+        if not recent_tracks:
+            return
+
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("VOID PLAYER")
+        dialog.setText(
+            f"Encontramos {len(recent_tracks)} música(s) no seu histórico.\n"
+            "O que você deseja fazer?"
+        )
+        dialog.setIcon(QMessageBox.Icon.Question)
+
+        recent_button = dialog.addButton(
+            "ABRIR MÚSICAS RECENTES", QMessageBox.ButtonRole.AcceptRole
+        )
+        new_button = dialog.addButton(
+            "ABRIR NOVAS MÚSICAS", QMessageBox.ButtonRole.ActionRole
+        )
+        dialog.addButton("CANCELAR", QMessageBox.ButtonRole.RejectRole)
+        dialog.exec()
+
+        if dialog.clickedButton() is recent_button:
+            self.playlist = recent_tracks
+            self.current_index = len(self.playlist) - 1
+            self._load_current_track()
+        elif dialog.clickedButton() is new_button:
+            self._choose_files()
+
     def _choose_files(self):
         files, _ = QFileDialog.getOpenFileNames(
             self, "Open audio files", str(Path.home()), AUDIO_FILTER
         )
         if not files:
             return
+
         self.playlist = files
         self.current_index = 0
+        save_recent_tracks(files)
         self._load_current_track()
 
     def _load_current_track(self):
@@ -342,4 +374,3 @@ class MainWindow(QMainWindow):
             }}
             QSlider::sub-page:horizontal {{ background: {accent}; }}
         """)
-
