@@ -2,17 +2,17 @@
 
 A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
-**Versão:** 0.5.0  
-**Platforms:** Linux and Windows  
-**Engine:** C (miniaudio)  
+**Version:** 0.5.0  
+**Main target:** Windows x64  
+**Native engine:** C + miniaudio  
 **Interface and complementary features:** Python + PySide6  
-**Audio:** VOID Engine (native C) + Qt Multimedia fallback
+**Metadata and artwork:** Mutagen
 
-## Recursos atuais
+## Current features
 
 - Open and queue multiple local audio files
 - Add more tracks without replacing the current queue
-- Lista lateral com capas e reprodução com um clique
+- Playlist with embedded album artwork
 - Play, pause, previous and next track controls
 - Shuffle playback
 - Repeat the current track
@@ -23,21 +23,66 @@ A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 - Automatically skip tracks that have been moved or deleted
 - Seek through the current track and control volume
 - Display filename and playback duration
-- Read embedded album artwork when available
-- Extrair a cor predominante da capa para os destaques da interface
-- Keep the interface background black while adapting the artwork glow, play button and progress bar to the current track
+- Extract the dominant artwork color for the interface accents
 
-Os dados da sessão e do histórico recente são armazenados localmente in the application's data directory. Music files are not copied or uploaded. The session stores file paths, so a track may no longer be available if it is moved or deleted.
+Music files stay on the user's device. Session and recent-track data are stored locally as JSON in the application's data directory. The session stores file paths, so a track may no longer be available if it is moved or deleted.
 
-Quando uma música não possui capa incorporada ou ela não pode ser lida, o VOID PLAYER utiliza o vermelho como cor de destaque.
+When a track has no embedded artwork, VOID PLAYER uses its default red accent.
+
+## Architecture
+
+The **VOID Engine** is the native playback layer written in C. It uses miniaudio for audio output, decoding, seeking and playback state.
+
+The Python layer remains responsible for the PySide6 interface, playlist flow, local history, session persistence and artwork/metadata processing. Python communicates with the native engine through a small C API exposed by a DLL/shared library and loaded with ctypes.
+
+The native engine currently handles:
+
+- MP3
+- WAV
+- FLAC
+- OGG/Vorbis
+
+Files outside that decoder set, including M4A, AAC, Opus and WMA, use the Qt Multimedia fallback for compatibility. Their availability depends on the operating-system backend and installed codecs.
 
 ## Requirements
+
+For running the application:
 
 - Python 3.10+
 - PySide6
 - Mutagen
 
-## Setup
+For building the native engine:
+
+- CMake 3.20+
+- A C compiler (Visual Studio Build Tools on Windows)
+- Git, so CMake can fetch the pinned miniaudio source
+
+## Build the native engine on Windows
+
+From the repository root:
+
+```powershell
+cmake -S . -B build/native-engine -A x64
+cmake --build build/native-engine --config Release
+```
+
+The DLL is generated at:
+
+```text
+build/native-engine/native/Release/void_engine.dll
+```
+
+Install the Python dependencies and run the application:
+
+```powershell
+python -m pip install -r requirements.txt
+python main.py
+```
+
+The Windows GitHub Actions workflow performs these steps and packages the application as a single `VOID-PLAYER.exe`. It is triggered manually from the Actions page.
+
+## Run the Python interface
 
 Create a virtual environment:
 
@@ -47,14 +92,14 @@ python -m venv .venv
 
 Activate it:
 
+**Windows**
+```powershell
+.venv\\Scripts\\Activate.ps1
+```
+
 **Linux**
 ```bash
 source .venv/bin/activate
-```
-
-**Windows**
-```powershell
-.venv\Scripts\Activate.ps1
 ```
 
 Install and run:
@@ -64,35 +109,41 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-## Audio formats
-
-The native VOID Engine uses miniaudio for MP3, WAV, FLAC and OGG/Vorbis playback. M4A, AAC, Opus, WMA and formats not decoded by the native engine continue through the Qt Multimedia fallback. The available formats in that fallback depend on the operating-system backend and installed codecs.
-
-Embedded cover extraction is handled by Mutagen and depends on the audio file containing artwork metadata. External folder artwork lookup is not included yet.
+When a native engine library is present, the Python player uses it for supported formats. If the native library is not built or a file is not supported by its decoders, playback falls back to Qt Multimedia.
 
 ## Project structure
 
 ```text
 void-player/
-├── Backup/
-├── Distribuicao/
 ├── .github/
+│   └── workflows/
+│       ├── build-appimage.yml
+│       └── build.yml
+├── native/
+│   ├── void_engine.c
+│   └── void_engine.h
 ├── packaging/
+│   └── linux/
 ├── void_player/
 │   ├── __init__.py
 │   ├── app.py
 │   ├── artwork.py
 │   ├── history.py
+│   ├── native_engine.py
 │   ├── player.py
 │   └── window.py
+├── CMakeLists.txt
 ├── main.py
-├── requirements.txt
-├── CMakeLists.txt\n└── README.md
+└── requirements.txt
 ```
 
 ## Planned
 
 Richer metadata display, visualizers, lyrics, global shortcuts and system-tray integration.
+
+## Third-party components
+
+The native engine uses [miniaudio](https://github.com/mackron/miniaudio), pinned to version 0.11.26 and fetched by CMake at build time. miniaudio is available under public-domain or MIT No Attribution terms.
 
 ## License
 

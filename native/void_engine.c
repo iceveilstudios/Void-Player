@@ -172,8 +172,17 @@ void ve_set_position_ms(ve_context* context, uint64_t position_ms)
     }
 
     const double target_seconds = (double)position_ms / 1000.0;
+    ma_format format;
+    ma_uint32 channels = 0;
     ma_uint32 sample_rate = 0;
-    if (ma_sound_get_data_format(&context->sound, NULL, NULL, &sample_rate, NULL, 0) != MA_SUCCESS ||
+    ma_channel channel_map[MA_MAX_CHANNELS];
+    if (ma_sound_get_data_format(
+            &context->sound,
+            &format,
+            &channels,
+            &sample_rate,
+            channel_map,
+            MA_MAX_CHANNELS) != MA_SUCCESS ||
         sample_rate == 0) {
         return;
     }
