@@ -36,6 +36,15 @@ set_target_properties(void_engine PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native/$<CONFIG>"
 )
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Threads REQUIRED)
+    target_link_libraries(void_engine PRIVATE
+        Threads::Threads
+        m
+        ${CMAKE_DL_LIBS}
+    )
+endif()
+
 if(MSVC)
     set_property(TARGET void_engine PROPERTY
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"

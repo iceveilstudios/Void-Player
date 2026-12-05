@@ -3,7 +3,7 @@
 A lightweight, offline-first desktop music player by Iceveil Studios/thighito.
 
 **Version:** 0.5.0  
-**Main target:** Windows x64  
+**Platforms:** Windows x64 and Linux x86_64  
 **Native engine:** C + miniaudio  
 **Interface and complementary features:** Python + PySide6  
 **Metadata and artwork:** Mutagen
@@ -57,7 +57,7 @@ For running the application:
 For building the native engine:
 
 - CMake 3.20+
-- A C compiler (Visual Studio Build Tools on Windows)
+- A C compiler (Visual Studio Build Tools on Windows; GCC or Clang on Linux)
 - Git, so CMake can fetch the pinned miniaudio source
 
 ## Build the native engine on Windows
@@ -82,7 +82,31 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-The Windows GitHub Actions workflow performs these steps and packages the application as a single `VOID-PLAYER.exe`. It is triggered manually from the Actions page.
+The Windows GitHub Actions workflow performs these steps and packages the application as a single `VOID-PLAYER.exe`. The Linux workflow builds an AppImage with the native `.so` included. Both workflows are triggered manually from the Actions page.
+
+## Build the native engine on Linux
+
+From the repository root:
+
+```bash
+cmake -S . -B build/native-engine -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native-engine --config Release --parallel 2
+```
+
+The shared library is generated at:
+
+```text
+build/native-engine/native/Release/libvoid_engine.so
+```
+
+Install the Python dependencies and run the application:
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 main.py
+```
+
+The Linux GitHub Actions workflow builds the native library, packages the Python interface and creates a portable x86_64 AppImage. It is triggered manually; it does not run on every push.
 
 ## Run the Python interface
 
