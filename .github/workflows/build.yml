@@ -1,4 +1,4 @@
-name: Build VOID PLAYER
+name: Build VOID PLAYER (Windows)
 
 on:
   workflow_dispatch:
@@ -10,30 +10,42 @@ jobs:
   build-windows:
     name: Build Windows x64 executable
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Configure native VOID Engine
+        run: cmake -S . -B build/native-engine -A x64
+
+      - name: Compile native VOID Engine
+        run: cmake --build build/native-engine --config Release --parallel 2
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           architecture: "x64"
 
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install pyinstaller
 
-      - name: Build executable
+      - name: Package Windows application
+        shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name "VOID-PLAYER" --collect-all PySide6.QtMultimedia --collect-all mutagen main.py
+          $engineDll = "build/native-engine/native/Release/void_engine.dll"
+          if (-not (Test-Path $engineDll)) {
+            throw "VOID Engine DLL was not generated: $engineDll"
+          }
 
-      - name: Upload executable
-        uses: actions/upload-artifact@v4
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name "VOID-PLAYER" --add-binary "$engineDll;void_player/native" --collect-all PySide6.QtMultimedia --collect-all mutagen main.py
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v5
         with:
           name: VOID-PLAYER-windows-x64
           path: dist/VOID-PLAYER.exe
