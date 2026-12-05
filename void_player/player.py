@@ -18,10 +18,15 @@ class AudioPlayer(QObject):
         self.media_player = QMediaPlayer(self)
         self.media_player.setAudioOutput(self.audio_output)
 
-        self.media_player.positionChanged.connect(self.position_changed)
-        self.media_player.durationChanged.connect(self.duration_changed)
+        # Convert Qt's qlonglong/enum signals to the Python signal types above.
+        self.media_player.positionChanged.connect(
+            lambda position: self.position_changed.emit(int(position))
+        )
+        self.media_player.durationChanged.connect(
+            lambda duration: self.duration_changed.emit(int(duration))
+        )
         self.media_player.playbackStateChanged.connect(
-            self.playback_state_changed
+            lambda state: self.playback_state_changed.emit(state)
         )
         self.media_player.errorOccurred.connect(self._handle_error)
 
@@ -33,7 +38,7 @@ class AudioPlayer(QObject):
             return
 
         self.media_player.setSource(QUrl.fromLocalFile(str(path)))
-        self.source_changed.emit(path.name)
+        self.source_changed.emit(str(path))
         self.media_player.play()
 
     def play(self) -> None:
